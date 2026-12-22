@@ -26,10 +26,10 @@ impl YouTubeMusicProvider {
         cookie: Option<String>,
         po_token: Option<String>,
     ) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(20))
-            .build()
-            .unwrap_or_default();
+        let client = crate::http_client::build_http_client(
+            crate::http_client::BROWSER_USER_AGENT,
+            Duration::from_secs(20),
+        );
         Self {
             client,
             config,
