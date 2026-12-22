@@ -25,9 +25,10 @@ fn main() -> Result<()> {
 
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("lplay — локальный плеер")
-            .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([860.0, 560.0])
+            .with_title("lplay")
+            .with_decorations(false)
+            .with_inner_size([1240.0, 790.0])
+            .with_min_inner_size([920.0, 600.0])
             .with_drag_and_drop(true),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
