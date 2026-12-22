@@ -13,11 +13,10 @@ pub struct LyricsService {
 
 impl LyricsService {
     pub fn new() -> Self {
-        let client = Client::builder()
-            .user_agent("lplay/1.0 Windows (https://github.com/l1temll/LocalPlayer-Windows)")
-            .timeout(Duration::from_secs(12))
-            .build()
-            .unwrap_or_default();
+        let client = crate::http_client::build_http_client(
+            "lplay/1.0 Windows (https://github.com/l1temll/LocalPlayer-Windows)",
+            Duration::from_secs(12),
+        );
         Self { client }
     }
 
