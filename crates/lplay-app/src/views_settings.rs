@@ -1,6 +1,7 @@
 use crate::state::LplayApp;
 use crate::theme_ui::{
-    accent_button, card_frame, danger_red, glass_button, hex_color, text_primary, text_secondary,
+    accent_button, card_frame, danger_red, font_display, glass_button, hex_color, text_primary,
+    text_secondary,
 };
 use egui::{RichText, Ui};
 use lplay_core::{
@@ -16,7 +17,7 @@ use lplay_storage::{
 pub fn render_settings(ui: &mut Ui, app: &mut LplayApp) {
     let theme = app.theme.clone();
     ui.add_space(6.0);
-    ui.heading(RichText::new("Настройки").size(26.0).strong().color(text_primary(&theme)));
+    ui.heading(RichText::new("Настройки").font(font_display(32.0)).color(text_primary(&theme)));
     ui.add_space(10.0);
 
     egui::ScrollArea::vertical().show(ui, |ui| {
