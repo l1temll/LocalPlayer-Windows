@@ -26,11 +26,7 @@ pub struct SoundCloudProvider {
 
 impl SoundCloudProvider {
     pub fn new(override_client_id: Option<String>) -> Self {
-        let client = Client::builder()
-            .user_agent(USER_AGENT)
-            .timeout(Duration::from_secs(20))
-            .build()
-            .unwrap_or_default();
+        let client = crate::http_client::build_http_client(USER_AGENT, Duration::from_secs(20));
         Self {
             client,
             client_id: Arc::new(Mutex::new(
