@@ -41,10 +41,10 @@ pub struct DownloadService {
 
 impl DownloadService {
     pub fn new() -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(60))
-            .build()
-            .unwrap_or_default();
+        let client = crate::http_client::build_http_client(
+            crate::http_client::BROWSER_USER_AGENT,
+            Duration::from_secs(60),
+        );
         Self {
             client,
             progress: DownloadProgressStore::default(),
@@ -354,16 +354,23 @@ fn resolve_relative_url(base: &str, rel: &str) -> String {
         .unwrap_or_else(|_| rel.to_string())
 }
 
-/// Checks real internet availability using Google's generate_204 endpoint (matching iOS NetworkQualityMonitor).
+/// Checks real internet availability across multiple fast endpoints (VPN & proxy friendly).
 pub async fn check_online_connectivity() -> bool {
-    let client = match Client::builder().timeout(Duration::from_millis(2500)).build() {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    client
-        .head("https://connectivitycheck.gstatic.com/generate_204")
-        .send()
-        .await
-        .map(|r| r.status().as_u16() == 204 || r.status().is_success())
-        .unwrap_or(false)
+    let client = crate::http_client::build_http_client(
+        crate::http_client::BROWSER_USER_AGENT,
+        Duration::from_millis(3500),
+    );
+    for url in [
+        "https://connectivitycheck.gstatic.com/generate_204",
+        "https://www.apple.com/library/test/success.html",
+        "https://open.spotify.com/robots.txt",
+        "https://api.github.com",
+    ] {
+        if let Ok(r) = client.get(url).send().await {
+            if r.status().as_u16() < 500 {
+                return true;
+            }
+        }
+    }
+    false
 }
