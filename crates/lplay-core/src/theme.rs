@@ -38,18 +38,18 @@ impl ThemePreset {
         c.preset = self;
         match self {
             Self::LiquidGlass => {
-                c.accent_hex = "#8B5CF6".into();
-                c.background_hex = "#05050A".into();
-                c.elevated_hex = "#12111C".into();
+                c.accent_hex = "#8FB3FF".into();
+                c.background_hex = "#0C1526".into();
+                c.elevated_hex = "#141F35".into();
                 c.card_style = CardSurfaceStyle::UltraThinGlass;
-                c.surface_opacity = 0.06;
-                c.border_opacity = 0.10;
+                c.surface_opacity = 0.08;
+                c.border_opacity = 0.07;
                 c.card_corner_radius = 16.0;
                 c.artwork_corner_radius = 10.0;
                 c.large_artwork_corner_radius = 20.0;
                 c.now_playing_backdrop = NowPlayingBackdropStyle::DynamicCoverMesh;
                 c.glow_color_source = GlowColorSource::ArtworkColors;
-                c.custom_glow_hex = "#8B5CF6".into();
+                c.custom_glow_hex = "#8FB3FF".into();
                 c.cover_glow_intensity = 1.05;
                 c.cover_glow_spread = 1.05;
                 c.cover_glow_pulse = true;
