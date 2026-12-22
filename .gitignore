@@ -1,0 +1,28 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# Windows / IDE
+.vscode/
+.idea/
+*.pdb
+*.user
+*.suo
+*.log
+Thumbs.db
+Desktop.ini
+
+# Local app data & test media
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.mp3
+*.m4a
+*.flac
+*.wav
+*.ogg
+*.opus
+*.webm
+*.zip
+.env
