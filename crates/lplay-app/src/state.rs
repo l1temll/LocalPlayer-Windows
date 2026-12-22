@@ -1,7 +1,10 @@
 use crate::theme_ui::{
     accent, accent_button, apply_egui_theme, card_frame, danger_red, draw_ambient_backdrop,
-    draw_mini_eq_bars, glass_button, install_windows_fonts, offline_green, surface_fill,
-    surface_stroke, text_primary, text_secondary,
+    draw_icon_downloads, draw_icon_home, draw_icon_library, draw_icon_search, draw_icon_settings,
+    draw_icon_sliders, draw_icon_wave, draw_logo_wave, draw_mini_eq_bars, draw_pause_bars,
+    draw_play_triangle, draw_skip_icon, font_bold, font_medium, font_semibold, glass_button,
+    install_windows_fonts, modal_frame, offline_green, pill_primary_white, surface_fill,
+    surface_hover, surface_stroke, text_primary, text_secondary,
 };
 use crate::views_home_lib::{render_home, render_library};
 use crate::views_now_playing::{render_eq_modal, render_now_playing};
@@ -65,7 +68,7 @@ pub enum BgMsg {
         lyrics: Option<TrackLyrics>,
     },
     StreamReady {
-        track_id: String,
+        _track_id: String,
         temp_path: PathBuf,
         generation: u64,
     },
@@ -168,7 +171,12 @@ impl LplayApp {
         storage.cleanup_temp();
         let db = DatabaseManager::open(&storage.db_path).expect("init sqlite");
 
-        let theme = storage.load_theme();
+        let mut theme = storage.load_theme();
+        // Auto-migrate legacy dark-purple default to the new Dotify-inspired midnight navy theme
+        if theme.background_hex == "#05050A" && theme.accent_hex == "#8B5CF6" {
+            theme = lplay_core::ThemePreset::LiquidGlass.config();
+            let _ = storage.save_theme(&theme);
+        }
         let eq = storage.load_eq();
         let quality = storage.load_quality();
         let extractor_config = storage.load_extractor_config();
@@ -559,7 +567,7 @@ impl LplayApp {
                             match dl.download_to_temp(&url, &format, &storage).await {
                                 Ok(path) => {
                                     let _ = tx.send(BgMsg::StreamReady {
-                                        track_id: track.id,
+                                        _track_id: track.id,
                                         temp_path: path,
                                         generation: gen,
                                     });
@@ -1141,12 +1149,13 @@ impl LplayApp {
 
         let frame = egui::Frame::new()
             .fill(if is_cur {
-                accent(&theme).linear_multiply(0.16)
+                let a = accent(&theme);
+                Color32::from_rgba_unmultiplied(a.r(), a.g(), a.b(), 36)
             } else {
                 Color32::TRANSPARENT
             })
             .corner_radius(10.0)
-            .inner_margin(egui::Margin::symmetric(8, v_pad as i8));
+            .inner_margin(egui::Margin::symmetric(10, (v_pad + 1.0) as i8));
 
         let resp = frame
             .show(ui, |ui| {
@@ -1154,27 +1163,29 @@ impl LplayApp {
                     if theme.show_row_artwork {
                         let (r, _) =
                             ui.allocate_exact_size(egui::vec2(art_sz, art_sz), egui::Sense::hover());
-                        self.draw_track_artwork(ui, r, track, theme.artwork_corner_radius);
-                        ui.add_space(6.0);
+                        self.draw_track_artwork(ui, r, track, 8.0);
+                        ui.add_space(10.0);
                     }
                     ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
                         let t_col = if is_cur {
                             accent(&theme)
                         } else {
                             text_primary(&theme)
                         };
-                        ui.label(RichText::new(track.display_title()).strong().color(t_col));
+                        ui.label(
+                            RichText::new(track.display_title())
+                                .font(font_semibold(14.0))
+                                .color(t_col),
+                        );
                         let mut sub = track.display_artist().to_string();
                         if theme.show_source_badge {
                             sub = format!("{sub}  ·  {}", track.source_badge());
                         }
-                        if theme.show_offline_icon && track.is_available_offline() {
-                            sub = format!("● {sub}");
-                        }
                         ui.label(
                             RichText::new(sub)
-                                .small()
-                                .color(if track.is_available_offline() {
+                                .font(font_medium(12.0))
+                                .color(if track.is_available_offline() && theme.show_offline_icon {
                                     offline_green()
                                 } else {
                                     text_secondary(&theme)
@@ -1183,30 +1194,47 @@ impl LplayApp {
                     });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
                         if theme.show_duration {
                             ui.label(
                                 RichText::new(track.formatted_duration())
-                                    .small()
+                                    .font(font_medium(12.5))
                                     .color(text_secondary(&theme)),
                             );
                         }
                         if ui
-                            .small_button(if track.is_favorite { "★" } else { "☆" })
+                            .button(RichText::new(if track.is_favorite { "★" } else { "☆" }).color(
+                                if track.is_favorite {
+                                    Color32::from_rgb(255, 206, 86)
+                                } else {
+                                    text_secondary(&theme)
+                                },
+                            ))
                             .clicked()
                         {
                             self.toggle_favorite(&track.id);
                         }
                         if let Some(pid) = playlist_ctx {
-                            if ui.small_button("×").clicked() {
+                            if ui.button("×").clicked() {
                                 let _ = self.db.remove_track_from_playlist(pid, &track.id);
                                 self.reload_library();
                             }
                         } else if !track.is_available_offline() && track.can_stream() {
-                            if ui.small_button("↓").clicked() {
+                            if ui.button("↓").clicked() {
                                 self.enqueue_download(&track.id);
                             }
                         }
-                        if ui.small_button("▶").clicked() {
+                        let (pr, presp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+                        if presp.hovered() {
+                            ui.painter().circle_filled(pr.center(), 14.0, surface_hover(&theme));
+                        }
+                        draw_play_triangle(
+                            ui.painter(),
+                            pr.center(),
+                            9.0,
+                            if is_cur { accent(&theme) } else { text_primary(&theme) },
+                        );
+                        if presp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             self.play_track_list(vec![track.clone()], 0);
                         }
                     });
@@ -1269,6 +1297,82 @@ impl LplayApp {
                 BgMsg::Connectivity(ok) => self.is_online = ok,
             }
         }
+    }
+
+    fn render_titlebar(&mut self, ctx: &egui::Context) {
+        let theme = self.theme.clone();
+        egui::TopBottomPanel::top("frameless_titlebar")
+            .exact_height(36.0)
+            .frame(egui::Frame::new().fill(Color32::TRANSPARENT).inner_margin(egui::Margin::symmetric(12, 4)))
+            .show(ctx, |ui| {
+                let bar_rect = ui.max_rect();
+                // Allow dragging the borderless window anywhere on the titlebar
+                let drag_resp = ui.interact(
+                    Rect::from_min_max(bar_rect.min, egui::pos2(bar_rect.right() - 120.0, bar_rect.bottom())),
+                    egui::Id::new("titlebar_drag"),
+                    egui::Sense::drag(),
+                );
+                if drag_resp.drag_started_by(egui::PointerButton::Primary) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+                if drag_resp.double_clicked() {
+                    let is_max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_max));
+                }
+
+                ui.horizontal(|ui| {
+                    if !self.is_online {
+                        ui.label(
+                            RichText::new("● Офлайн")
+                                .font(font_medium(11.5))
+                                .color(Color32::from_rgb(255, 186, 84)),
+                        );
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        // Close
+                        let (cr, cresp) = ui.allocate_exact_size(egui::vec2(32.0, 26.0), egui::Sense::click());
+                        if cresp.hovered() {
+                            ui.painter().rect_filled(cr, 7.0, Color32::from_rgba_unmultiplied(232, 65, 80, 210));
+                        }
+                        let cc = cr.center();
+                        let col = if cresp.hovered() { Color32::WHITE } else { text_secondary(&theme) };
+                        let st = egui::Stroke::new(1.5_f32, col);
+                        ui.painter().line_segment([egui::pos2(cc.x - 4.5, cc.y - 4.5), egui::pos2(cc.x + 4.5, cc.y + 4.5)], st);
+                        ui.painter().line_segment([egui::pos2(cc.x + 4.5, cc.y - 4.5), egui::pos2(cc.x - 4.5, cc.y + 4.5)], st);
+                        if cresp.clicked() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        // Maximize / restore
+                        let (mr, mresp) = ui.allocate_exact_size(egui::vec2(32.0, 26.0), egui::Sense::click());
+                        if mresp.hovered() {
+                            ui.painter().rect_filled(mr, 7.0, surface_hover(&theme));
+                        }
+                        ui.painter().rect_stroke(
+                            Rect::from_center_size(mr.center(), egui::vec2(9.0, 9.0)),
+                            2.0,
+                            egui::Stroke::new(1.4_f32, text_secondary(&theme)),
+                            egui::StrokeKind::Inside,
+                        );
+                        if mresp.clicked() {
+                            let is_max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_max));
+                        }
+                        // Minimize
+                        let (nr, nresp) = ui.allocate_exact_size(egui::vec2(32.0, 26.0), egui::Sense::click());
+                        if nresp.hovered() {
+                            ui.painter().rect_filled(nr, 7.0, surface_hover(&theme));
+                        }
+                        ui.painter().line_segment(
+                            [egui::pos2(nr.center().x - 4.5, nr.center().y), egui::pos2(nr.center().x + 4.5, nr.center().y)],
+                            egui::Stroke::new(1.5_f32, text_secondary(&theme)),
+                        );
+                        if nresp.clicked() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                        }
+                    });
+                });
+            });
     }
 
     fn render_mini_player(&mut self, ctx: &egui::Context) {
@@ -1337,22 +1441,46 @@ impl LplayApp {
                             }
 
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
                                 if glass_button(ui, &theme, "Открыть").clicked() {
                                     self.show_now_playing = true;
                                 }
-                                if theme.mini_player_next_btn && ui.button("⏭").clicked() {
-                                    self.next_track();
+                                if theme.mini_player_next_btn {
+                                    let (nr, nresp) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::click());
+                                    if nresp.hovered() {
+                                        ui.painter().circle_filled(nr.center(), 16.0, surface_hover(&theme));
+                                    }
+                                    draw_skip_icon(ui.painter(), nr.center(), 11.0, text_primary(&theme), true);
+                                    if nresp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                        self.next_track();
+                                    }
                                 }
-                                if accent_button(ui, &theme, if playing { "⏸" } else { "▶" }).clicked() {
+                                let (pr, presp) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), egui::Sense::click());
+                                ui.painter().circle_filled(
+                                    pr.center(),
+                                    19.0,
+                                    if presp.hovered() { Color32::from_rgb(232, 238, 252) } else { Color32::WHITE },
+                                );
+                                if playing {
+                                    draw_pause_bars(ui.painter(), pr.center(), 12.0, Color32::from_rgb(11, 18, 33));
+                                } else {
+                                    draw_play_triangle(ui.painter(), pr.center(), 12.0, Color32::from_rgb(11, 18, 33));
+                                }
+                                if presp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     self.engine.toggle_play_pause();
                                 }
-                                if ui.button("⏮").clicked() {
+                                let (br, bresp) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::click());
+                                if bresp.hovered() {
+                                    ui.painter().circle_filled(br.center(), 16.0, surface_hover(&theme));
+                                }
+                                draw_skip_icon(ui.painter(), br.center(), 11.0, text_primary(&theme), false);
+                                if bresp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     self.prev_track();
                                 }
                                 draw_mini_eq_bars(ui, accent(&theme), playing, time);
                                 let mut v = self.engine.get_volume();
                                 if ui
-                                    .add_sized([76.0, 14.0], egui::Slider::new(&mut v, 0.0..=1.0).show_value(false))
+                                    .add_sized([82.0, 14.0], egui::Slider::new(&mut v, 0.0..=1.0).show_value(false))
                                     .changed()
                                 {
                                     self.engine.set_volume(v);
@@ -1368,44 +1496,94 @@ impl LplayApp {
         render_customization_modal(ctx, self);
 
         if self.show_import_modal {
+            let theme = self.theme.clone();
             let mut open = self.show_import_modal;
-            egui::Window::new("Импорт плейлиста / трека по ссылке")
-                .open(&mut open)
+            egui::Window::new("import_modal")
+                .title_bar(false)
                 .collapsible(false)
-                .default_width(480.0)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .frame(modal_frame(&theme))
+                .fixed_size(egui::vec2(520.0, 0.0))
                 .show(ctx, |ui| {
-                    ui.label("SoundCloud, YouTube Music или Spotify:");
-                    ui.add(egui::TextEdit::singleline(&mut self.import_url).desired_width(450.0));
                     ui.horizontal(|ui| {
-                        ui.label("Подбор для Spotify:");
+                        ui.label(
+                            RichText::new("Импорт плейлиста или трека")
+                                .font(font_bold(20.0))
+                                .color(text_primary(&theme)),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if glass_button(ui, &theme, "✕").clicked() {
+                                open = false;
+                            }
+                        });
+                    });
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new("Вставьте ссылку SoundCloud, YouTube Music или публичного Spotify")
+                            .font(font_medium(13.0))
+                            .color(text_secondary(&theme)),
+                    );
+                    ui.add_space(12.0);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.import_url)
+                            .hint_text("https://open.spotify.com/playlist/...")
+                            .desired_width(ui.available_width())
+                            .margin(egui::Margin::symmetric(12, 10)),
+                    );
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("Подбор для Spotify:")
+                                .font(font_medium(13.0))
+                                .color(text_secondary(&theme)),
+                        );
                         for (s, l) in [
-                            (SpotifyMatchSource::Auto, "Авто (SC+YT)"),
+                            (SpotifyMatchSource::Auto, "Авто (SC + YT)"),
                             (SpotifyMatchSource::SoundCloud, "SoundCloud"),
                             (SpotifyMatchSource::YouTube, "YouTube"),
                         ] {
-                            if ui.selectable_label(self.import_source == s, l).clicked() {
+                            let active = self.import_source == s;
+                            let r = if active {
+                                accent_button(ui, &theme, l)
+                            } else {
+                                glass_button(ui, &theme, l)
+                            };
+                            if r.clicked() {
                                 self.import_source = s;
                             }
                         }
                     });
-                    ui.checkbox(&mut self.import_auto_download, "Сразу скачать офлайн");
+                    ui.add_space(8.0);
+                    ui.checkbox(&mut self.import_auto_download, "Сразу скачать треки офлайн");
                     if !self.import_status.is_empty() {
-                        ui.label(&self.import_status);
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new(&self.import_status)
+                                .font(font_medium(13.0))
+                                .color(if self.import_status.starts_with("Ошибка") {
+                                    danger_red()
+                                } else {
+                                    accent(&theme)
+                                }),
+                        );
                     }
+                    ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Вставить из буфера").clicked() {
+                        if glass_button(ui, &theme, "Вставить из буфера").clicked() {
                             if let Ok(mut cb) = arboard::Clipboard::new() {
                                 if let Ok(t) = cb.get_text() {
                                     self.import_url = t;
                                 }
                             }
                         }
-                        if !self.import_busy && accent_button(ui, &self.theme.clone(), "Импортировать").clicked() {
-                            self.start_playlist_import();
-                        }
-                        if self.import_busy {
-                            ui.spinner();
-                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.import_busy {
+                                ui.spinner();
+                            } else if pill_primary_white(ui, "Импортировать", false).clicked() {
+                                self.start_playlist_import();
+                            }
+                        });
                     });
                 });
             self.show_import_modal = open;
@@ -1492,75 +1670,142 @@ impl eframe::App for LplayApp {
         }
 
         if self.show_now_playing {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                render_now_playing(ui, self);
-            });
+            self.render_titlebar(ctx);
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(24, 12)))
+                .show(ctx, |ui| {
+                    render_now_playing(ui, self);
+                });
         } else {
-            self.render_mini_player(ctx);
-
-            // Windows 11 Fluent-style left sidebar
+            // Dotify-style slim 64px icon-rail sidebar!
             let theme = self.theme.clone();
-            egui::SidePanel::left("lplay_sidebar")
-                .exact_width(196.0)
+            egui::SidePanel::left("lplay_icon_rail")
+                .exact_width(64.0)
                 .frame(
                     egui::Frame::new()
-                        .fill(surface_fill(&theme))
-                        .stroke(surface_stroke(&theme))
-                        .inner_margin(egui::Margin::same(12)),
+                        .fill(Color32::from_rgba_unmultiplied(6, 10, 20, if theme.is_light_background() { 18 } else { 90 }))
+                        .inner_margin(egui::Margin::symmetric(8, 14)),
                 )
                 .show(ctx, |ui| {
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new("lplay")
-                            .size(22.0)
-                            .strong()
-                            .color(accent(&theme)),
-                    );
-                    ui.label(
-                        RichText::new("локальный плеер")
-                            .small()
-                            .color(text_secondary(&theme)),
-                    );
-                    ui.add_space(16.0);
-
-                    let pending = self.pending_downloads_count();
-                    for tab in &theme.tab_order {
-                        if !theme.enabled_tabs.contains(tab) {
-                            continue;
+                    ui.vertical_centered(|ui| {
+                        // Brand wave emblem
+                        let (lr, lresp) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::click());
+                        draw_logo_wave(ui.painter(), lr.center(), 28.0, accent(&theme));
+                        if lresp.on_hover_text("lplay — локальный плеер").clicked() {
+                            self.active_tab = AppTabId::Listen;
                         }
-                        let selected = self.active_tab == *tab;
-                        let lbl = match tab {
-                            AppTabId::Downloads if pending > 0 => {
-                                format!("{} ({pending})", tab.label())
+                        ui.add_space(16.0);
+
+                        let pending = self.pending_downloads_count();
+                        let rail_items: [(AppTabId, &str, fn(&egui::Painter, egui::Pos2, f32, Color32)); 4] = [
+                            (AppTabId::Listen, "Главная", draw_icon_home),
+                            (AppTabId::Search, "Поиск", draw_icon_search),
+                            (AppTabId::Library, "Медиатека", draw_icon_library),
+                            (AppTabId::Downloads, "Загрузки", draw_icon_downloads),
+                        ];
+                        for (tab, tip, icon_fn) in rail_items {
+                            let active = self.active_tab == tab;
+                            let (r, resp) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::click());
+                            if active {
+                                let a = accent(&theme);
+                                ui.painter().rect_filled(
+                                    r,
+                                    13.0,
+                                    Color32::from_rgba_unmultiplied(a.r(), a.g(), a.b(), 64),
+                                );
+                            } else if resp.hovered() {
+                                ui.painter().rect_filled(r, 13.0, surface_hover(&theme));
                             }
-                            _ => tab.label().to_string(),
-                        };
-                        let btn = egui::Button::new(
-                            RichText::new(lbl)
-                                .size(14.5)
-                                .strong()
-                                .color(if selected {
-                                    crate::theme_ui::on_accent(&theme)
-                                } else {
-                                    text_primary(&theme)
-                                }),
-                        )
-                        .fill(if selected {
-                            accent(&theme)
-                        } else {
-                            Color32::TRANSPARENT
-                        })
-                        .corner_radius(10.0)
-                        .min_size(egui::vec2(ui.available_width(), 36.0));
-                        if ui.add(btn).clicked() {
-                            self.active_tab = *tab;
+                            icon_fn(
+                                ui.painter(),
+                                r.center(),
+                                20.0,
+                                if active { accent(&theme) } else { text_secondary(&theme) },
+                            );
+                            if tab == AppTabId::Downloads && pending > 0 {
+                                ui.painter().circle_filled(
+                                    egui::pos2(r.right() - 8.0, r.top() + 9.0),
+                                    4.5,
+                                    accent(&theme),
+                                );
+                            }
+                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
+                                self.active_tab = tab;
+                            }
+                            ui.add_space(6.0);
+                        }
+
+                        // Quick Wave button
+                        let (wr, wresp) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::click());
+                        if wresp.hovered() {
+                            ui.painter().rect_filled(wr, 13.0, surface_hover(&theme));
+                        }
+                        draw_icon_wave(ui.painter(), wr.center(), 20.0, text_secondary(&theme));
+                        if wresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Запустить «Мою волну»").clicked() {
+                            if self.tracks.is_empty() {
+                                self.show_import_modal = true;
+                            } else {
+                                self.start_wave(WaveMode::MyWave);
+                            }
+                        }
+
+                        // Push footer icons down
+                        let remaining = (ui.available_height() - 140.0).max(16.0);
+                        ui.add_space(remaining);
+
+                        // EQ sliders quick button
+                        let (er, eresp) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::click());
+                        if eresp.hovered() {
+                            ui.painter().rect_filled(er, 12.0, surface_hover(&theme));
+                        }
+                        draw_icon_sliders(ui.painter(), er.center(), 18.0, text_secondary(&theme));
+                        if eresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Эквалайзер и эффекты").clicked() {
+                            self.show_eq_modal = true;
                         }
                         ui.add_space(4.0);
-                    }
+
+                        // Settings gear
+                        let set_active = self.active_tab == AppTabId::Settings;
+                        let (sr, sresp) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::click());
+                        if set_active {
+                            let a = accent(&theme);
+                            ui.painter().rect_filled(sr, 12.0, Color32::from_rgba_unmultiplied(a.r(), a.g(), a.b(), 64));
+                        } else if sresp.hovered() {
+                            ui.painter().rect_filled(sr, 12.0, surface_hover(&theme));
+                        }
+                        draw_icon_settings(
+                            ui.painter(),
+                            sr.center(),
+                            19.0,
+                            if set_active { accent(&theme) } else { text_secondary(&theme) },
+                        );
+                        if sresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Настройки").clicked() {
+                            self.active_tab = AppTabId::Settings;
+                        }
+                        ui.add_space(8.0);
+
+                        // Tiny avatar badge (clicking opens Theme Customizer!)
+                        let (ar, aresp) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::click());
+                        let a = accent(&theme);
+                        ui.painter().circle_filled(ar.center(), 17.0, Color32::from_rgba_unmultiplied(a.r(), a.g(), a.b(), 90));
+                        ui.painter().text(
+                            ar.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "L",
+                            font_bold(14.0),
+                            Color32::WHITE,
+                        );
+                        if aresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Темы и оформление").clicked() {
+                            self.show_customization = true;
+                        }
+                    });
                 });
 
+            self.render_titlebar(ctx);
+            self.render_mini_player(ctx);
+
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().inner_margin(egui::Margin::same(18)))
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(28, 8)))
                 .show(ctx, |ui| match self.active_tab {
                     AppTabId::Listen => render_home(ui, self),
                     AppTabId::Library => render_library(ui, self),
