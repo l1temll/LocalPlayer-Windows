@@ -1,0 +1,18 @@
+[package]
+name = "lplay-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lplay-core.workspace = true
+cpal.workspace = true
+symphonia.workspace = true
+rustfft.workspace = true
+ringbuf.workspace = true
+parking_lot.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+serde.workspace = true
