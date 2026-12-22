@@ -1,7 +1,7 @@
 use crate::state::{LplayApp, SearchScope};
 use crate::theme_ui::{
-    accent, accent_button, card_frame, danger_red, glass_button, offline_green, text_primary,
-    text_secondary,
+    accent, accent_button, card_frame, danger_red, font_bold, font_display, font_medium,
+    glass_button, offline_green, text_primary, text_secondary,
 };
 use egui::{RichText, Ui};
 use lplay_core::{format_seconds, DownloadState, WaveMode};
@@ -10,7 +10,7 @@ use lplay_storage::format_bytes;
 pub fn render_search(ui: &mut Ui, app: &mut LplayApp) {
     let theme = app.theme.clone();
     ui.add_space(6.0);
-    ui.heading(RichText::new("Поиск").size(26.0).strong().color(text_primary(&theme)));
+    ui.heading(RichText::new("Поиск").font(font_display(32.0)).color(text_primary(&theme)));
     ui.add_space(10.0);
 
     // Search box
@@ -192,14 +192,14 @@ fn quick_tile(ui: &mut Ui, theme: &lplay_core::ThemeConfig, title: &str, sub: &s
         egui::pos2(rect.left() + 14.0, rect.top() + 24.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(15.0),
+        font_bold(15.0),
         text_primary(theme),
     );
     ui.painter().text(
         egui::pos2(rect.left() + 14.0, rect.top() + 46.0),
         egui::Align2::LEFT_CENTER,
         sub,
-        egui::FontId::proportional(12.0),
+        font_medium(12.0),
         text_secondary(theme),
     );
     resp
@@ -208,7 +208,7 @@ fn quick_tile(ui: &mut Ui, theme: &lplay_core::ThemeConfig, title: &str, sub: &s
 pub fn render_downloads(ui: &mut Ui, app: &mut LplayApp) {
     let theme = app.theme.clone();
     ui.add_space(6.0);
-    ui.heading(RichText::new("Загрузки").size(26.0).strong().color(text_primary(&theme)));
+    ui.heading(RichText::new("Загрузки").font(font_display(32.0)).color(text_primary(&theme)));
     ui.add_space(10.0);
 
     let total = app.tracks.len();
