@@ -1,0 +1,23 @@
+[package]
+name = "lplay-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lplay-core.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+directories.workspace = true
+sha2.workspace = true
+hex.workspace = true
+image.workspace = true
+parking_lot.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
